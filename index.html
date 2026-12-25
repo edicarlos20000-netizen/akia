@@ -1,0 +1,102 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Aika</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#120b26"><link rel="icon" href="icone-192.png">
+<meta name="claude:search" content="Aika, assistente virtual em anime 2D. A pessoa conversa por texto ou voz, a personagem muda de expressão, gesticula e fala em português.">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#120b26;--painel:#1f1440;--luz:#a66bff;--txt:#efe8ff;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box;font:15px "M PLUS Rounded 1c",system-ui,sans-serif}
+html,body{height:100%;margin:0}body{background:var(--bg);color:var(--txt);display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px}b{font-size:24px;font-weight:800;color:var(--luz)}
+#cena{flex:1;min-height:0;position:relative;background:radial-gradient(circle at 50% 35%,#3a2270,var(--bg) 70%)}canvas{display:block}
+#fala{padding:8px 12px;max-height:22%;overflow:auto;background:var(--painel)}
+.l{display:flex;gap:6px;padding:6px 8px;overflow-x:auto}button,select,a.abrir,input{background:var(--painel);color:var(--txt);border:1px solid var(--luz);border-radius:10px;padding:8px 10px;white-space:nowrap}input{flex:1;min-width:0}
+a.abrir{display:inline-block;margin-top:6px}#mem{display:none;position:absolute;inset:8px;background:var(--painel);overflow:auto;padding:10px;border-radius:10px}#mem p{display:flex;gap:8px;justify-content:space-between}
+</style></head><body>
+<header><b>Aika</b><span id="estado">Carregando</span><span><button id="bm">Memória</button> <button id="cfg">⚙</button> <button id="parar">Parar voz</button></span></header>
+<div id="cena"><div id="mem"></div></div>
+<div id="fala" aria-live="polite">Oi! Eu sou a Aika. Fale comigo ou teste minhas expressões abaixo.</div>
+<div class="l"><select id="voz" aria-label="Voz"></select></div>
+<div class="l" id="exps"></div>
+<div class="l" id="conf" hidden><button id="perm">Ativar permissões</button><button id="inst">Instalar app</button><button id="chave">Chave da IA</button></div>
+<div class="l"><button id="lig" style="flex:1;background:#6b2fd0">📞 Ligar para a Aika</button></div>
+<div class="l"><button id="mic">Falar</button><input id="msg" placeholder="Mensagem" aria-label="Mensagem"><button id="env">Enviar</button></div>
+<script>
+const $=i=>document.getElementById(i);
+// EXPRESSÕES: [abertura, inclinação sobrancelha, altura, curva boca, boca aberta, rubor, inclinação cabeça]
+const EXP={calma:[.85,0,0,.3,0,0,0],feliz:[0,0,4,1,.5,.5,.06],triste:[.65,1,0,-.8,0,0,-.04],surpresa:[1.15,0,16,0,.8,0,0],confusa:[.9,.6,6,-.3,.15,0,.18],curiosa:[1.05,.2,10,.3,.15,0,-.16],pensativa:[.6,.3,3,-.1,0,0,.12],irritada:[.7,-1,-6,-.6,0,.1,0],empolgada:[1.15,.1,12,1,.8,.5,.05],assustada:[1.2,1,14,-.5,.6,0,-.03],envergonhada:[.45,.7,2,.2,0,1,.1],seria:[.75,-.25,-2,0,0,0,0]};
+let exp="calma",atual=[...EXP.calma],falando=false,gesto="",tg=0,t=0;
+
+// PERSONAGEM: a imagem original, só com animações por cima
+const cv=document.createElement("canvas");cv.width=1024;cv.height=1536;cv.style.cssText="width:100%;height:100%;object-fit:contain;display:block";$("cena").prepend(cv);const x=cv.getContext("2d");
+const foto=new Image();foto.src="aika.png";
+let perto=false;cv.onclick=()=>{perto=!perto;cv.style.transform=perto?"scale(3.2)":"";cv.style.transformOrigin="50% 11%"};$("cena").style.overflow="hidden";$("cena").style.background="#000";
+const ICONE={feliz:"✨",triste:"💧",surpresa:"❗",confusa:"❓",curiosa:"❔",pensativa:"💭",irritada:"💢",empolgada:"🌟",assustada:"💦",envergonhada:"",seria:"",calma:""};
+function palpebra(cx,cy){x.beginPath();x.ellipse(cx,cy,23,15,-.08,0,7);x.fillStyle="#fbd3d2";x.shadowColor="#fbd3d2";x.shadowBlur=4;x.fill();x.shadowBlur=0;x.beginPath();x.moveTo(cx-21,cy+2);x.quadraticCurveTo(cx,cy+11,cx+21,cy);x.strokeStyle="#2a0f24";x.lineWidth=4;x.lineCap="round";x.stroke()}
+function anima(){requestAnimationFrame(anima);t+=.016;if(!foto.complete)return;x.clearRect(0,0,1024,1536);x.save();
+const pulo=tg>0&&gesto=="comemorar"?-Math.abs(Math.sin(t*8))*16:0,aceno=tg>0&&(gesto=="assentir"||gesto=="negar")?Math.sin(t*9)*.008:0;
+x.translate(512,1515+pulo);x.rotate(Math.sin(t*.9)*.006+aceno);x.scale(1,1+Math.sin(t*2)*.004);x.translate(-512,-1515);x.drawImage(foto,0,0);
+if((t%3.8)<.14){palpebra(465,171);palpebra(547,166)}
+if(falando){const a=Math.abs(Math.sin(t*13)*Math.sin(t*5.3));x.fillStyle="#fdd9d6";x.fillRect(497,209,29,13);x.beginPath();x.ellipse(511,217,9,2+a*7,0,0,7);x.fillStyle="#8a2448";x.fill()}
+if(exp=="envergonhada"||exp=="feliz"){x.fillStyle="rgba(255,70,120,.22)";[[459,197],[562,192]].forEach(([a,b])=>{x.beginPath();x.ellipse(a,b,19,8,0,0,7);x.fill()})}
+if(ICONE[exp]){x.font="60px sans-serif";x.fillText(ICONE[exp],640,110+Math.sin(t*4)*6)}
+x.restore();if(tg>0)tg-=.016}
+function reagir(e,g){if(EXP[e])exp=e;if(g){gesto=g;tg=2.5}}
+
+// MEMÓRIA (só neste aparelho)
+let mem=[];try{mem=JSON.parse(localStorage.getItem("aika-mem"))||[]}catch{}
+const salvar=()=>{try{localStorage.setItem("aika-mem",JSON.stringify(mem))}catch{}};
+function painel(){const p=$("mem");p.textContent=mem.length?"":"Nada guardado. Diga “lembre que…”.";mem.forEach((v,i)=>{const l=document.createElement("p"),s=document.createElement("span"),e=document.createElement("button"),d=document.createElement("button");s.textContent=v;e.textContent="Editar";d.textContent="Apagar";
+e.onclick=()=>{const n=document.createElement("input");n.value=v;s.replaceWith(n);e.textContent="Salvar";e.onclick=()=>{mem[i]=n.value;salvar();painel()}};d.onclick=()=>{mem.splice(i,1);salvar();painel()};l.append(s,e,d);p.append(l)})}
+$("bm").onclick=()=>{const p=$("mem");p.style.display=p.style.display=="block"?"none":"block";painel()};
+
+// VOZ
+const synth=window.speechSynthesis;
+const vozes=()=>synth?synth.getVoices().filter(v=>v.lang.startsWith("pt")).sort((a,b)=>nota(b)-nota(a)):[];
+const nota=v=>(/femin|female|francisca|maria|luciana|leticia|let[ií]cia|afs/i.test(v.name+v.voiceURI)?2:0)+(/BR/.test(v.lang)?1:0);
+function listar(){$("voz").replaceChildren(...vozes().map((v,i)=>new Option("Voz: "+v.name,i)))}
+if(synth){listar();synth.onvoiceschanged=listar}
+function falar(txt){$("fala").textContent=txt;if(!synth)return;synth.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang="pt-BR";u.pitch=1.35;const v=vozes()[$("voz").value]||vozes()[0];if(v)u.voice=v;u.onstart=()=>falando=true;u.onend=u.onerror=()=>{falando=false;setTimeout(ouvir,300)};synth.speak(u)}
+$("parar").onclick=()=>{synth&&synth.cancel();falando=false};
+
+// NÚCLEO DA IA: responde {fala, expressao, gesto, lembrar}
+let sample=null,hist=[],ocupada=false;
+const APPS={youtube:"https://www.youtube.com/",whatsapp:"https://wa.me/?text=",instagram:"https://www.instagram.com/",spotify:"https://open.spotify.com/",mapas:"https://www.google.com/maps",maps:"https://www.google.com/maps",gmail:"https://mail.google.com/",google:"https://www.google.com/"};
+function comando(q){let m=q.match(/(?:abr[aei]r?|abre)\s+(?:o |a )?(\w+)/i),url,nome;if(m&&APPS[m[1].toLowerCase()]){nome=m[1];url=APPS[nome.toLowerCase()]}else if(m=q.match(/(?:pesquis[ea]r?|procur[ea]r?)\s+(?:por |sobre )?(.+)/i)){nome="a pesquisa";url="https://www.google.com/search?q="+encodeURIComponent(m[1])}
+return url&&{fala:"Toque no botão para abrir "+nome+".",expressao:"feliz",gesto:"assentir",url}}
+function local(q){const l=q.match(/lembr[ea] (?:que |de )?(.+)/i);if(l)return{fala:"Guardei isso.",expressao:"feliz",gesto:"assentir",lembrar:l[1]};
+if(/\b(oi|olá|ola)\b/i.test(q))return{fala:"Oi! Que bom te ver.",expressao:"feliz",gesto:"acenar"};
+return{fala:"Estou no modo básico, sem o modelo de IA. Sei cumprimentar e lembrar coisas.",expressao:"pensativa",gesto:"pensar"}}
+async function enviar(){const q=$("msg").value.trim();if(!q||ocupada)return;ocupada=true;$("msg").value="";$("estado").textContent="Pensando";reagir("pensativa","pensar");let r,aviso="";
+r=comando(q);if(!r&&sample){const sis=`Você é Aika, IA assistente virtual de aparência jovem (17 anos): gentil, confiante, alegre, protetora e parceira. Fale português do Brasil, curto. Não faça papel romântico nem sexual. Não invente lembranças; suas únicas lembranças: ${JSON.stringify(mem)}. Responda só JSON: {"fala":"","expressao":"uma de ${Object.keys(EXP)}","gesto":"acenar|pensar|comemorar|assentir|negar|","lembrar":"preencha só se o usuário pedir para lembrar, senão vazio"}`;
+try{r=await sample.json([{role:"user",content:sis+"\nConversa recente: "+JSON.stringify(hist.slice(-8))+"\nUsuário: "+q}],{cache:false})}catch(e){aviso=" (IA indisponível agora)"}}
+if(!r||typeof r.fala!="string")r=local(q);else if(!comando(q))delete r.url;
+if(r.lembrar){mem.push(String(r.lembrar));salvar()}
+hist.push({q,a:r.fala});reagir(r.expressao,r.gesto);falar(r.fala+aviso);if(r.url&&(r.url.startsWith("https://"))){const l=document.createElement("a");l.className="abrir";l.href=r.url;l.target="_blank";l.rel="noopener";l.textContent="Abrir";$("fala").append(document.createElement("br"),l)}$("estado").textContent=sample?"IA ativa":"Modo básico";ocupada=false}
+$("env").onclick=enviar;$("msg").onkeydown=e=>{if(e.key=="Enter")enviar()};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+$("mic").onclick=()=>{if(!SR){$("fala").textContent="Este navegador não reconhece voz. Use o microfone do teclado.";return}const r=new SR();r.lang="pt-BR";r.onstart=()=>{$("parar").click();$("estado").textContent="Ouvindo"};r.onresult=e=>{$("msg").value=e.results[0][0].transcript;enviar()};r.onerror=()=>$("fala").textContent="Microfone bloqueado aqui. Use o microfone do teclado.";r.onend=()=>{if(!ocupada)$("estado").textContent="Pronta"};r.start()};
+let ligado=false,rec=null;
+function fim(){ligado=false;rec&&rec.abort();rec=null;$("lig").textContent="📞 Ligar para a Aika";$("estado").textContent="Pronta"}
+function ouvir(){if(!ligado||rec||ocupada||falando)return;rec=new SR();rec.lang="pt-BR";$("estado").textContent="Ouvindo";
+rec.onresult=e=>{const q=e.results[0][0].transcript;if(/^(desligar|tchau)/i.test(q)){fim();falar("Até logo!");return}$("msg").value=q;enviar()};
+rec.onerror=e=>{if(/not-allowed|service|audio|network|language/.test(e.error)){fim();$("fala").textContent="O microfone está bloqueado neste app ou navegador. Use o microfone do teclado."}};
+rec.onend=()=>{rec=null;setTimeout(ouvir,500)};rec.start()}
+$("lig").onclick=()=>{if(ligado){fim();synth&&synth.cancel();falando=false;return}if(!SR){$("fala").textContent="Este navegador não reconhece voz. Use o microfone do teclado.";return}ligado=true;$("lig").textContent="Desligar";falar("Oi! Pode falar, estou ouvindo.");if(!synth)ouvir()};
+Object.keys(EXP).forEach(e=>{const b=document.createElement("button");b.textContent=e;b.onclick=()=>reagir(e);$("exps").append(b)});
+anima();$("estado").textContent="Pronta";
+// IA: Gemini com a sua própria chave, guardada só neste aparelho
+let key="";try{key=localStorage.getItem("aika-key")||""}catch{}
+function ligarIA(){sample=key?{json:async m=>{const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{role:"user",parts:[{text:m[0].content}]}],generationConfig:{responseMimeType:"application/json"}})});if(!r.ok)throw Error(r.status);const d=await r.json();return JSON.parse(d.candidates[0].content.parts[0].text)}}:null;$("estado").textContent=sample?"IA ativa":"Modo básico"}
+ligarIA();
+$("cfg").onclick=()=>$("conf").hidden=!$("conf").hidden;
+$("chave").onclick=()=>{const k=prompt("Cole sua chave do Google AI Studio (vazio apaga):",key);if(k===null)return;key=k.trim();try{localStorage.setItem("aika-key",key)}catch{}ligarIA()};
+$("perm").onclick=async()=>{let m="Microfone bloqueado",n="notificações bloqueadas";
+try{(await navigator.mediaDevices.getUserMedia({audio:true})).getTracks().forEach(t=>t.stop());m="Microfone liberado"}catch{}
+try{if(await Notification.requestPermission()=="granted")n="notificações liberadas"}catch{}
+$("fala").textContent=m+" e "+n+"."};
+let convite=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();convite=e});
+$("inst").onclick=()=>{if(convite){convite.prompt();convite=null}else $("fala").textContent="No menu ⋮ do Chrome, toque em “Instalar app” ou “Adicionar à tela inicial”."};
+navigator.serviceWorker?.register("sw.js");
+</script></body></html>
